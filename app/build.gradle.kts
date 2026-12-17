@@ -63,7 +63,21 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        it.maxHeapSize = "1536m"
+        it.testLogging {
+          events("passed", "skipped", "failed")
+        }
+        System.getenv("ROBOLECTRIC_DEPENDENCY_DIR")?.takeIf { dir -> dir.isNotBlank() }?.let { dir ->
+          it.systemProperty("robolectric.offline", "true")
+          it.systemProperty("robolectric.dependency.dir", dir)
+        }
+      }
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true

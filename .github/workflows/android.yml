@@ -9,8 +9,11 @@ on:
 
 jobs:
   build:
-
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    env:
+      GRADLE_OPTS: "-Xmx2048m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
 
     steps:
       - name: Checkout repository
@@ -30,15 +33,17 @@ jobs:
           key: ${{ runner.os }}-robolectric-sdk-36
 
       - name: Accept Android SDK licenses and ensure API 36.1 SDK
+        timeout-minutes: 5
         run: |
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           SDK_MGR="$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)"
           if [ -n "$SDK_MGR" ]; then
             yes | "$SDK_MGR" --licenses > /dev/null 2>&1 || true
-            "$SDK_MGR" "platforms;android-36.1" "build-tools;36.0.0" > /dev/null 2>&1 || true
+            yes | "$SDK_MGR" "platforms;android-36.1" "build-tools;36.0.0" > /dev/null 2>&1 || true
           fi
 
       - name: Pre-fetch Robolectric SDK 36 jar if not cached
+        timeout-minutes: 5
         run: |
           ROBO_DIR="$HOME/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7"
           BASE_URL="https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7"
@@ -66,8 +71,22 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run unit tests, Lint, and build Debug APK
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug --console=plain --stacktrace
+      - name: Build Debug APK
+        timeout-minutes: 10
+        run: ./gradlew assembleDebug --no-daemon --no-parallel --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs="-Xmx2048m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" --console=plain --stacktrace
+
+      - name: Run Unit & Robolectric Tests
+        timeout-minutes: 10
+        env:
+          ROBOLECTRIC_DEPENDENCY_DIR: ${{ runner.temp }}/robolectric-sdk
+        run: |
+          mkdir -p "$ROBOLECTRIC_DEPENDENCY_DIR"
+          cp "$HOME/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7/android-all-instrumented-16-robolectric-13921718-i7.jar" "$ROBOLECTRIC_DEPENDENCY_DIR/"
+          ./gradlew testDebugUnitTest --no-daemon --no-parallel --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs="-Xmx2048m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" --console=plain --stacktrace
+
+      - name: Run Android Lint
+        timeout-minutes: 10
+        run: ./gradlew lintDebug --no-daemon --no-parallel --no-configuration-cache --max-workers=2 -Dorg.gradle.jvmargs="-Xmx2048m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" --console=plain --stacktrace
 
       - name: Upload Debug APK
         if: success()
